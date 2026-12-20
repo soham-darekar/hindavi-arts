@@ -167,22 +167,254 @@ function Customize(){
     <aside className="custom-form"><h2>Customize your creation</h2><label>Custom text<input value={text} onChange={e=>setText(e.target.value)} placeholder="Your name or message"/></label><label>Material<select value={material} onChange={e=>setMaterial(e.target.value)}>{['PLA','PLA+','ABS','PETG','TPU','Resin'].map(m=><option key={m}>{m}</option>)}</select></label><label>Quality<select value={quality} onChange={e=>setQuality(e.target.value)}><option>Draft</option><option>Standard</option><option>High Quality</option><option>Premium Detail</option></select></label><label>Colour</label><div className="color-options">{['Ivory','Gold','Maroon','Sage'].map(c=><button key={c} className={color===c?'selected':''} onClick={()=>setColor(c)}>{c}</button>)}</div><label>Reference image<input type="file" accept="image/*"/></label><label>Special instructions<textarea rows="3" placeholder="Tell us about dimensions or finishing"/></label><div className="quantity-row"><span>Quantity</span><div><button onClick={()=>setQuantity(Math.max(1,quantity-1))}><Minus/></button><strong>{quantity}</strong><button onClick={()=>setQuantity(quantity+1)}><Plus/></button></div></div><div className="estimate"><span>Estimated price</span><strong>₹{(price*quantity).toLocaleString('en-IN')}</strong></div><button className="button primary" onClick={()=>alert('Customization saved. Our team will review it before checkout.')}>Save & Request Quote</button></aside></div><Footer/></main>
 }
 
-function Account(){
-  const navigate=useNavigate()
-  const menu=[['Overview',LayoutDashboard],['My Profile',User],['My Orders',Package],['Track Orders',ClipboardList],['My Wishlist',Heart],['My Cart',ShoppingCart],['My Custom Requests',Palette],['My Reviews',Star],['My Addresses',Box],['Notifications',BarChart3]]
-  return <main className="dashboard-page"><aside className="account-sidebar"><h2>My Account</h2>{menu.map(([name,Icon])=><button key={name}><Icon size={17}/>{name}</button>)}</aside><section className="account-content"><p className="eyebrow">CUSTOMER DASHBOARD</p><h1>Welcome back</h1><div className="account-cards"><article><Package/><strong>3</strong><span>Active orders</span></article><article><Heart/><strong>{readSaved('wishlist').length}</strong><span>Wishlist items</span></article><article><Palette/><strong>1</strong><span>Custom requests</span></article></div><div className="account-panel"><h2>Recent Order</h2><p>HINDAVI-2026-1042 • Processing</p><div className="progress"><span/><span/><span/><span/></div><div className="progress-labels"><span>Confirmed</span><span>Printing</span><span>Quality check</span><span>Shipped</span></div></div><button className="logout" onClick={()=>navigate('/')}>Logout</button></section></main>
-}
 
-function Admin(){
-  const navigate=useNavigate()
-  useEffect(()=>{
-    if(sessionStorage.getItem('hindavi-admin') !== 'authenticated'){
-      navigate('/admin/login', {replace:true})
+function Account(){
+  const navigate = useNavigate()
+
+  const [customer, setCustomer] = useState(null)
+  const [checking, setChecking] = useState(true)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+  useEffect(() => {
+    const verifyCustomer = async () => {
+      const token = sessionStorage.getItem('hindavi-customer-token')
+
+      if (!token) {
+        setChecking(false)
+        return
+      }
+
+      try {
+        const response = await fetch(`${API}/api/customer/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        })
+
+        if (!response.ok) throw new Error('Session expired')
+
+        const user = await response.json()
+        setCustomer(user)
+      } catch {
+        sessionStorage.removeItem('hindavi-customer-token')
+        sessionStorage.removeItem('hindavi-customer')
+        setCustomer(null)
+      } finally {
+        setChecking(false)
+      }
     }
-  },[navigate])
-  const [active,setActive]=useState('Dashboard Overview')
-  const [showForm,setShowForm]=useState(false)
-  const [editingId,setEditingId]=useState(null)
+
+    verifyCustomer()
+  }, [])
+
+  const handleLogin = async (event) => {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+
+    try {
+      const response = await fetch(`${API}/api/auth/customer/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Invalid email or password.')
+      }
+
+      if (!data.access_token || data.user?.role !== 'customer') {
+        throw new Error('Customer authentication failed.')
+      }
+
+      sessionStorage.setItem('hindavi-customer-token', data.access_token)
+      sessionStorage.setItem('hindavi-customer', JSON.stringify(data.user))
+
+      setCustomer(data.user)
+      setPassword('')
+    } catch (err) {
+      setError(err.message || 'Unable to connect to server.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleLogout = () => {
+    sessionStorage.removeItem('hindavi-customer-token')
+    sessionStorage.removeItem('hindavi-customer')
+    setCustomer(null)
+    setEmail('')
+    setPassword('')
+    navigate('/', { replace: true })
+  }
+
+  if (checking) {
+    return <main className="dashboard-page">Checking customer session...</main>
+  }
+
+  if (!customer) {
+    return (
+      <main className="admin-login-page">
+        <form className="admin-login-card" onSubmit={handleLogin}>
+          <p className="eyebrow">HINDAVI ARTS</p>
+          <h1>Customer Login</h1>
+          <p>Sign in to access your account.</p>
+
+          <label>
+            Email address
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="Enter your email"
+              required
+            />
+          </label>
+
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              required
+            />
+          </label>
+
+          {error && <p className="form-error">{error}</p>}
+
+          <button className="button primary" type="submit" disabled={loading}>
+            {loading ? 'Signing in...' : 'Login'}
+          </button>
+
+          <button
+            type="button"
+            className="back-link"
+            onClick={() => navigate('/')}
+          >
+            Continue Shopping
+          </button>
+        </form>
+      </main>
+    )
+  }
+
+  const menu = [
+    ['Overview', LayoutDashboard],
+    ['My Profile', User],
+    ['My Orders', Package],
+    ['Track Orders', ClipboardList],
+    ['My Wishlist', Heart],
+    ['My Cart', ShoppingCart],
+    ['My Custom Requests', Palette],
+    ['My Reviews', Star],
+    ['My Addresses', Box],
+    ['Notifications', BarChart3]
+  ]
+
+  return (
+    <main className="dashboard-page">
+      <aside className="account-sidebar">
+        <h2>My Account</h2>
+        {menu.map(([name, Icon]) => (
+          <button key={name}>
+            <Icon size={17}/>
+            {name}
+          </button>
+        ))}
+      </aside>
+
+      <section className="account-content">
+        <p className="eyebrow">CUSTOMER DASHBOARD</p>
+        <h1>Welcome back, {customer.name || customer.full_name || 'Customer'}</h1>
+
+        <div className="account-cards">
+          <article><Package/><strong>3</strong><span>Active orders</span></article>
+          <article><Heart/><strong>{readSaved('wishlist').length}</strong><span>Wishlist items</span></article>
+          <article><Palette/><strong>1</strong><span>Custom requests</span></article>
+        </div>
+
+        <div className="account-panel">
+          <h2>Recent Order</h2>
+          <p>HINDAVI-2026-1042 • Processing</p>
+          <div className="progress"><span/><span/><span/><span/></div>
+          <div className="progress-labels">
+            <span>Confirmed</span>
+            <span>Printing</span>
+            <span>Quality check</span>
+            <span>Shipped</span>
+          </div>
+        </div>
+
+        <button className="logout" onClick={handleLogout}>Logout</button>
+      </section>
+    </main>
+  )
+}
+function Admin(){
+  const navigate = useNavigate()
+  const [authorized, setAuthorized] = useState(false)
+  const [active, setActive] = useState('Dashboard Overview')
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const verifyAdmin = async () => {
+      const token = sessionStorage.getItem('hindavi-admin-token')
+
+      if (!token) {
+        navigate('/admin/login', { replace: true })
+        return
+      }
+
+      try {
+        const response = await fetch(
+          `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/admin/me`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          }
+        )
+
+        if (!response.ok) throw new Error('Unauthorized')
+
+        const user = await response.json()
+        if (user.role !== 'admin') throw new Error('Not an admin')
+
+        if (!cancelled) setAuthorized(true)
+      } catch {
+        sessionStorage.removeItem('hindavi-admin-token')
+        sessionStorage.removeItem('hindavi-admin')
+
+        if (!cancelled) navigate('/admin/login', { replace: true })
+      }
+    }
+
+    verifyAdmin()
+
+    return () => {
+      cancelled = true
+    }
+  }, [navigate])
+  if (!authorized) {
+    return <main className="admin-page">Verifying admin access...</main>
+  }
   const [adminProducts,setAdminProducts]=useState(()=>readSaved('admin-products',products.map(p=>({
     id:p.id,name:p.name,sku:`HA-${String(p.id).padStart(4,'0')}`,shortDescription:p.description,
     description:p.description,category:p.category,basePrice:p.original,discountPrice:p.price,tax:18,
@@ -226,7 +458,19 @@ function Admin(){
     <aside className="admin-sidebar">
       <div className="admin-brand"><img src="/assets/hindavi-logo.png" alt="Hindavi Arts"/><span>Admin</span></div>
       {nav.map(([name,Icon])=><button key={name} className={active===name?'active':''} onClick={()=>setActive(name)}><Icon size={17}/>{name}</button>)}
-      <button className="admin-logout" onClick={()=>{sessionStorage.removeItem('hindavi-admin');navigate('/admin/login')}}><X size={17}/>Logout</button>
+      
+<button
+  className="admin-logout"
+  onClick={() => {
+    sessionStorage.removeItem('hindavi-admin-token')
+    sessionStorage.removeItem('hindavi-admin')
+    navigate('/admin/login', { replace: true })
+  }}
+>
+  <User size={17} />
+  Logout
+</button>
+
     </aside>
     <section className="admin-content">
       {active==='Dashboard Overview'&&<>
@@ -270,37 +514,119 @@ function Admin(){
   </main>
 }
 
-function AdminLogin(){
-  const navigate=useNavigate()
-  const [email,setEmail]=useState('')
-  const [password,setPassword]=useState('')
-  const [error,setError]=useState('')
 
-  const submit=(event)=>{
+function AdminLogin(){
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const submit = async (event) => {
     event.preventDefault()
-    if(!email.trim() || !password.trim()){
+
+    if (!email.trim() || !password) {
       setError('Enter your admin email and password.')
       return
     }
+
     setError('')
-    sessionStorage.setItem('hindavi-admin','authenticated')
-    navigate('/admin')
+    setLoading(true)
+
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/auth/admin/login`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            password
+          })
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || 'Invalid admin email or password.'
+        )
+      }
+
+      if (!data.access_token || data.user?.role !== 'admin') {
+        throw new Error('Admin authentication failed.')
+      }
+
+      sessionStorage.setItem(
+        'hindavi-admin-token',
+        data.access_token
+      )
+
+      sessionStorage.removeItem('hindavi-admin')
+
+      navigate('/admin', { replace: true })
+
+    } catch (err) {
+      setError(
+        err.message || 'Unable to connect to the server.'
+      )
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return <main className="admin-login-page">
-    <form className="admin-login-card" onSubmit={submit}>
-      <img src="/assets/hindavi-logo.png" alt="Hindavi Arts"/>
-      <p className="eyebrow">AUTHORIZED ACCESS</p>
-      <h1>Admin Login</h1>
-      <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@hindaviarts.com"/></label>
-      <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter password"/></label>
-      {error&&<p className="form-error">{error}</p>}
-      <button className="button primary" type="submit">Sign in to Dashboard</button>
-      <Link className="back-link" to="/">Return to website</Link>
-    </form>
-  </main>
-}
+  return (
+    <main className="admin-login-page">
+      <form className="admin-login-card" onSubmit={submit}>
+        <img src="/assets/hindavi-logo.png" alt="Hindavi Arts"/>
 
+        <p className="eyebrow">AUTHORIZED ACCESS</p>
+        <h1>Admin Login</h1>
+
+        <label>
+          Email address
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="admin@hindaviarts.com"
+            autoComplete="username"
+            required
+          />
+        </label>
+
+        <label>
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            placeholder="Enter password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+
+        {error && <p className="form-error">{error}</p>}
+
+        <button
+          className="button primary"
+          type="submit"
+          disabled={loading}
+        >
+          {loading ? 'Authenticating...' : 'Sign in to Dashboard'}
+        </button>
+
+        <Link className="back-link" to="/">
+          Return to website
+        </Link>
+      </form>
+    </main>
+  )
+}
 function Newsletter(){return <section className="newsletter-section"><div><p className="eyebrow">THE HINDAVI LETTER</p><h2>Discover Something Beautiful</h2><p>New collections, handcrafted stories and special offers.</p></div><form onSubmit={e=>e.preventDefault()}><input type="email" required placeholder="Your email address" aria-label="Email address"/><button type="submit">Subscribe <ArrowRight size={16}/></button></form></section>}
 
 function Footer(){return <footer id="contact"><div className="footer-brand"><img src="/assets/hindavi-logo.png" alt="Hindavi Arts"/><p>Where tradition, creativity and technology come together to make moments memorable.</p><a href="https://instagram.com" aria-label="Instagram">IG</a></div><div><h3>Explore</h3><Link to="/shop">Shop</Link><Link to="/shop#categories">Categories</Link><Link to="/customize">Customize</Link><Link to="/#about">Our Story</Link></div><div><h3>Contact</h3><p>76666657558</p><p>Wadachi Wadi Road, Undri, Pune</p></div><div className="newsletter"><h3>Visit Our Store</h3><p>Monday – Saturday<br/>10:00 AM – 7:00 PM</p><Link className="whatsapp" to="/#contact">WhatsApp Us</Link><Link className="admin-link" to="/admin/login">Admin Login</Link></div><div className="footer-bottom"><span>© 2026 Hindavi Arts</span><span>Create • Gift • Celebrate</span></div></footer>}
