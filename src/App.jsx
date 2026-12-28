@@ -299,7 +299,7 @@ function Account() {
   const [loading, setLoading] = useState(false)
   const [resendTimer, setResendTimer] = useState(0)
 
-  const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  fetch('http://127.0.0.1:8000/api/products?limit=100')
 
   useEffect(() => {
     const verifyCustomer = async () => {
