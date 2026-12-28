@@ -1,6 +1,7 @@
-from contextlib import asynccontextmanager
+﻿from contextlib import asynccontextmanager
 
 import cloudinary
+from app.api.routes.uploads import router as admin_uploads_router
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select, text
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
+from app.api.routes.products import router as admin_products_router
+from app.api.routes.uploads import router as admin_uploads_router
 from app.database import engine, get_db
 from app.models import Product
 from app.schemas import HealthRead, ProductList
@@ -42,7 +45,8 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(users_router)
-
+app.include_router(admin_products_router)
+app.include_router(admin_uploads_router)
 
 @app.get("/api/health", response_model=HealthRead, tags=["health"])
 def health() -> HealthRead:
@@ -82,3 +86,4 @@ def list_products(
         .offset(offset)
     ).all()
     return ProductList(items=items, total=total, limit=limit, offset=offset)
+

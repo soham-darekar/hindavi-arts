@@ -13,9 +13,28 @@ class Settings(BaseSettings):
     jwt_access_token_minutes: int = 30
     jwt_issuer: str = "hindavi-arts-api"
     jwt_audience: str = "hindavi-arts"
-    frontend_origins: str = "http://localhost:5173"
+    frontend_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     cloudinary_url: str | None = None
 
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+
+    otp_expiry_minutes: int = 5
+    otp_resend_seconds: int = 60
+    otp_max_attempts: int = 5
+
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+
+    otp_expiry_minutes: int = 5
+    otp_resend_seconds: int = 60
+    otp_max_attempts: int = 5
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",
         env_file_encoding="utf-8",
